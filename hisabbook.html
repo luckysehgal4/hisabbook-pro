@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<meta charset="UTF-8">
+<title>HisabBook</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+
+body{font-family:Arial;background:#f2fff4;padding:20px}
+
+h1{color:#15803d}
+
+.box{background:white;padding:20px;border-radius:10px;max-width:500px;box-shadow:0 0 10px rgba(0,0,0,0.1)}
+
+input,select{width:100%;padding:10px;margin-top:8px;border-radius:6px;border:1px solid #ccc}
+
+button{background:#16a34a;color:white;border:none;padding:12px;margin-top:10px;width:100%;border-radius:6px;font-size:16px}
+
+table{margin-top:20px;width:100%;border-collapse:collapse}
+
+td,th{border:1px solid #ddd;padding:8px;text-align:center}
+
+img{width:60px}
+
+</style>
+
+</head>
+
+<body>
+
+<h1>HisabBook</h1>
+
+<div class="box">
+
+<select id="category">
+<option>Fuel</option>
+<option>Grocery</option>
+<option>Bills</option>
+<option>Rent</option>
+<option>Medical</option>
+<option>Other</option>
+</select>
+
+<input type="date" id="date">
+
+<input type="text" id="invoice" placeholder="Invoice No">
+
+<input type="number" id="amount" placeholder="Amount ₹">
+
+<input type="text" id="vehicle" placeholder="Vehicle">
+
+<input type="text" id="note" placeholder="Note">
+
+<input type="file" id="bill" accept="image/*">
+
+<button onclick="addEntry()">Save Entry</button>
+
+</div>
+
+<h2>Filter Month</h2>
+
+<select id="monthFilter" onchange="filterMonth()">
+<option value="">All</option>
+<option value="01">Jan</option>
+<option value="02">Feb</option>
+<option value="03">Mar</option>
+<option value="04">Apr</option>
+<option value="05">May</option>
+<option value="06">Jun</option>
+<option value="07">Jul</option>
+<option value="08">Aug</option>
+<option value="09">Sep</option>
+<option value="10">Oct</option>
+<option value="11">Nov</option>
+<option value="12">Dec</option>
+</select>
+
+<button onclick="downloadPDF()">Download Monthly PDF</button>
+
+<h2>Records</h2>
+
+<table id="table">
+
+<tr>
+<th>Date</th>
+<th>Category</th>
+<th>Amount</th>
+<th>Vehicle</th>
+<th>Invoice</th>
+<th>Bill</th>
+<th>Delete</th>
+</tr>
+
+</table>
+
+<script>
+
+let data = JSON.parse(localStorage.getItem("hisabbook") || "[]")
+
+function compressImage(file){
+
+return new Promise(resolve=>{
+
+let reader=new FileReader()
+
+reader.onload=function(e){
+
+let img=new Image()
+
+img.onload=function(){
+
+let canvas=document.createElement("canvas")
+
+let max=800
+
+let w=img.width
+let h=img.height
+
+if(w>max){
+h=h*(max/w)
+w=max
+}
+
+canvas.width=w
+canvas.height=h
+
+let ctx=canvas.getContext("2d")
+
+ctx.drawImage(img,0,0,w,h)
+
+resolve(canvas.toDataURL("image/jpeg",0.6))
+
+}
+
+img.src=e.target.result
+
+}
+
+reader.readAsDataURL(file)
+
+})
+
+}
+
+
+async function addEntry(){
+
+let file=document.getElementById("bill").files[0]
+
+let image=""
+
+if(file){
+
+image=await compressImage(file)
+
+}
+
+let entry={
+
+category:category.value,
+date:date.value,
+invoice:invoice.value,
+amount:amount.value,
+vehicle:vehicle.value,
+note:note.value,
+image:image
+
+}
+
+data.push(entry)
+
+localStorage.setItem("hisabbook",JSON.stringify(data))
+
+location.reload()
+
+}
+
+
+function deleteEntry(i){
+
+data.splice(i,1)
+
+localStorage.setItem("hisabbook",JSON.stringify(data))
+
+location.reload()
+
+}
+
+
+function load(records=data){
+
+let table=document.getElementById("table")
+
+table.innerHTML=`<tr>
+<th>Date</th>
+<th>Category</th>
+<th>Amount</th>
+<th>Vehicle</th>
+<th>Invoice</th>
+<th>Bill</th>
+<th>Delete</th>
+</tr>`
+
+records.forEach((e,i)=>{
+
+let row=table.insertRow()
+
+row.insertCell(0).innerText=e.date
+row.insertCell(1).innerText=e.category
+row.insertCell(2).innerText="₹"+e.amount
+row.insertCell(3).innerText=e.vehicle
+row.insertCell(4).innerText=e.invoice
+
+let imgCell=row.insertCell(5)
+
+if(e.image){
+
+let img=document.createElement("img")
+
+img.src=e.image
+
+imgCell.appendChild(img)
+
+}
+
+let del=row.insertCell(6)
+
+del.innerHTML=`<button onclick="deleteEntry(${i})">Delete</button>`
+
+})
+
+}
+
+
+function filterMonth(){
+
+let m=monthFilter.value
+
+if(m==""){load();return}
+
+let filtered=data.filter(e=>e.date.includes("-"+m+"-"))
+
+load(filtered)
+
+}
+
+
+async function downloadPDF(){
+
+const { jsPDF } = window.jspdf
+
+let m=monthFilter.value
+
+if(!m){alert("Select month first");return}
+
+let records=data.filter(e=>e.date.includes("-"+m+"-") && e.image)
+
+if(records.length==0){alert("No images");return}
+
+let doc=new jsPDF()
+
+let x=10
+let y=20
+let count=0
+
+records.forEach((e,i)=>{
+
+doc.addImage(e.image,"JPEG",x,y,80,80)
+
+x+=90
+count++
+
+if(count%2==0){
+
+x=10
+y+=90
+
+}
+
+if(count%4==0 && i!=records.length-1){
+
+doc.addPage()
+
+x=10
+y=20
+
+}
+
+})
+
+doc.save("HisabBook_"+m+".pdf")
+
+}
+
+
+load()
+
+</script>
+
+</body>
+</html>
